@@ -1,4 +1,14 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaClient, type Prisma } from '@prisma/client';
+import type {
+  Order as PrismaOrder,
+  OrderItem as PrismaOrderItem,
+  OrderStatusHistory as PrismaOrderStatusHistory,
+  Payment as PrismaPayment,
+  Product as PrismaProduct,
+  ProductImage as PrismaProductImage,
+  ProductVariant as PrismaProductVariant,
+  User as PrismaUser,
+} from '@prisma/client';
 import type {
   AddressSnapshot,
   OrderStatus,
@@ -51,25 +61,27 @@ function sizeIndex(size: string) {
   return i === -1 ? 99 : i;
 }
 
-function mapUser(u: any): UserEntity {
+function mapUser(u: PrismaUser): UserEntity {
   return {
     ...u,
     role: u.role as UserRole,
   };
 }
 
-function mapVariant(v: any): ProductVariantEntity {
+function mapVariant(v: PrismaProductVariant): ProductVariantEntity {
   return {
     ...v,
     size: v.size as Size,
   };
 }
 
-function withProduct(p: any): ProductWithRelations {
+function withProduct(
+  p: PrismaProduct & { images?: PrismaProductImage[]; variants?: PrismaProductVariant[] },
+): ProductWithRelations {
   return {
     ...p,
     status: p.status as ProductStatus,
-    images: [...(p.images ?? [])].sort((a: any, b: any) => a.sortOrder - b.sortOrder),
+    images: [...(p.images ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
     variants: (p.variants ?? []).map(mapVariant),
   };
 }
@@ -85,7 +97,7 @@ function asAddress(val: unknown): AddressSnapshot {
   return (val ?? {}) as AddressSnapshot;
 }
 
-function mapPayment(p: any): PaymentEntity {
+function mapPayment(p: PrismaPayment): PaymentEntity {
   let processedEventIds: string[] = [];
   if (typeof p.processedEventIds === 'string') {
     try {
@@ -103,7 +115,7 @@ function mapPayment(p: any): PaymentEntity {
   };
 }
 
-function mapStatusHistory(h: any): OrderStatusHistoryEntity {
+function mapStatusHistory(h: PrismaOrderStatusHistory): OrderStatusHistoryEntity {
   return {
     ...h,
     fromStatus: (h.fromStatus as OrderStatus) ?? null,
@@ -111,14 +123,20 @@ function mapStatusHistory(h: any): OrderStatusHistoryEntity {
   };
 }
 
-function mapOrderItem(item: any): OrderItemEntity {
+function mapOrderItem(item: PrismaOrderItem): OrderItemEntity {
   return {
     ...item,
     size: item.size as Size,
   };
 }
 
-function mapOrder(row: any): OrderWithRelations {
+function mapOrder(
+  row: PrismaOrder & {
+    items?: PrismaOrderItem[];
+    statusHistory?: PrismaOrderStatusHistory[];
+    payment?: PrismaPayment | null;
+  },
+): OrderWithRelations {
   return {
     id: row.id,
     orderNumber: row.orderNumber,
@@ -140,7 +158,7 @@ function mapOrder(row: any): OrderWithRelations {
     items: (row.items ?? []).map(mapOrderItem),
     statusHistory: (row.statusHistory ?? [])
       .map(mapStatusHistory)
-      .sort((a: any, b: any) => a.createdAt.getTime() - b.createdAt.getTime()),
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
     payment: row.payment ? mapPayment(row.payment) : null,
   };
 }
@@ -619,7 +637,7 @@ class PrismaOrderRepository implements OrderRepository {
   }
   async update(id: string, data: Partial<Omit<OrderEntity, 'id' | 'createdAt'>>): Promise<OrderWithRelations> {
     const { shippingAddress, ...rest } = data;
-    const updateData: any = { ...rest };
+    const updateData: Prisma.OrderUpdateInput = { ...rest };
     if (shippingAddress) {
       updateData.shippingAddress = typeof shippingAddress === 'string' ? shippingAddress : JSON.stringify(shippingAddress);
       const addr = asAddress(shippingAddress);
@@ -708,9 +726,10 @@ class PrismaPaymentRepository implements PaymentRepository {
     return row ? mapPayment(row) : null;
   }
   async update(id: string, data: Partial<Omit<PaymentEntity, 'id' | 'createdAt'>>): Promise<PaymentEntity> {
-    const updateData: any = { ...data };
-    if (data.processedEventIds) {
-      updateData.processedEventIds = JSON.stringify(data.processedEventIds);
+    const { processedEventIds, ...restData } = data;
+    const updateData: Prisma.PaymentUpdateInput = { ...restData };
+    if (processedEventIds) {
+      updateData.processedEventIds = JSON.stringify(processedEventIds);
     }
     const row = await this.p.payment.update({ where: { id }, data: updateData });
     return mapPayment(row);

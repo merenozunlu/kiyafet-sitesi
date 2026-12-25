@@ -304,7 +304,7 @@ export const seedProducts: SeedProduct[] = [
     isNew: true,
     salesCount: 44,
     ageDays: 5,
-    images: [{ url: u('photo-1594938298603-c8148c4b4a9a'), alt: 'Yüksek bel wide leg pantolon' }],
+    images: [{ url: u('photo-1551854838-212c50b4c184'), alt: 'Yüksek bel wide leg pantolon' }],
     colors: [
       { name: 'Siyah', hex: '#111111', stock: full(7) },
       { name: 'Krem', hex: '#F3EDE0', stock: noXXL(6) },
